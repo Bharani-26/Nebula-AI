@@ -1,52 +1,101 @@
-Nebula AI — Full-Stack Conversational & RAG Knowledge Engine
-Nebula AI is a full-stack, enterprise-grade AI platform featuring real-time token streaming, multi-model support, and an end-to-end Retrieval-Augmented Generation (RAG) knowledge engine. Designed with a sleek, space-themed dark UI inspired by Google Gemini, it resolves traditional LLM limitations like hallucinations and knowledge cutoffs by grounding responses directly in custom user documents.
+# Nebula AI
 
-Key Features
+Nebula AI is a space-themed chat application built with React, TanStack Start, Vite, Tailwind CSS, and Framer Motion. It supports Gemini and OpenRouter conversations and can augment responses with documents stored in a Supabase vector database.
 
-Real-Time Token Streaming: Fluid, low-latency multi-turn chat experience using Gemini 2.5 and 3.6 Flash streaming models.
+## Features
 
-RAG Knowledge Base Engine: High-dimensional vector search using Google's text-embedding-004 embedding model paired with Supabase pgvector Cosine Similarity calculations.
+- Cinematic intro sequence and animated cosmic workspace.
+- Responsive sidebar with new-chat and saved-chat flows.
+- Gemini and OpenRouter model selection.
+- Streaming assistant responses.
+- Optional Knowledge Base search using document embeddings and Supabase pgvector.
+- PDF, text, Markdown, JSON, and CSV document ingestion.
+- Google OAuth through Supabase Auth.
+- Chat persistence in the Supabase `chats` table.
 
-Interactive Source Citations: Generates grounded answers with clickable source pills pointing back to retrieved vector chunks.
+## Requirements
 
-Secure Google OAuth & User Isolation: Built-in authentication powered by Supabase Auth with Row Level Security policies ensuring private document vectors and chat threads remain completely isolated per user.
+- Node.js 20.19 or newer (or Node.js 22.12 or newer).
+- npm.
+- A Google Gemini API key.
+- A Supabase project for authentication, chat persistence, and vector search.
+- An OpenRouter API key if OpenRouter models are enabled.
 
-Multi-Model Routing: Supports dynamic model switching and routing across Google GenAI models and OpenRouter endpoints.
+## Setup
 
-Responsive Cosmic UI: Dark space-themed UI featuring custom glow effects, responsive prompt bar layouts, and clean flex alignment.
+1. Install dependencies:
 
-Tech Stack
+   ```sh
+   npm install
+   ```
 
-Frontend: React 18, TypeScript, Tailwind CSS, Lucide React, Zustand
+2. Create `.env.local` in the project root:
 
-AI & Embedding Models: Google Gemini API (gemini-2.5-flash, text-embedding-004)
+   ```dotenv
+   VITE_GEMINI_API_KEY=your-gemini-api-key
+   VITE_SUPABASE_URL=https://your-project.supabase.co
+   VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
+   VITE_OPENROUTER_API_KEY=your-openrouter-api-key
+   ```
 
-Backend & Vector Database: Supabase (pgvector extension, PostgreSQL, Row Level Security)
+   `VITE_OPENROUTER_API_KEY` is optional when using Gemini only. Do not commit `.env.local` or expose service-role keys in frontend code. Vite `VITE_*` variables are delivered to the browser.
 
-Authentication: Supabase Auth (Google OAuth)
+3. Configure Supabase:
 
+   - Create the `chats` table with the columns used by `src/services/chatStorage.ts`: `id`, `title`, `messages`, `model_used`, `user_id`, `created_at`, and `updated_at`.
+   - Run [`supabase_rag_setup.sql`](supabase_rag_setup.sql) in the Supabase SQL Editor to enable pgvector, create `document_chunks`, create `match_document_chunks`, and configure API-role grants and RLS policies.
+   - The ingestion UI supports unauthenticated and authenticated clients, so the migration explicitly allows both `anon` and `authenticated` roles. Re-run it against the live project if ingestion reports an RLS error.
 
+## Development
 
-How It Works
+Start the local development server:
 
-User Query Input: The user submits a prompt with the Knowledge Base Search toggle enabled.
+```sh
+npm run dev
+```
 
-Embedding Generation: The system converts the prompt into a 768-dimensional vector using text-embedding-004.
+Vite normally serves the app at `http://localhost:5173`. If that port is occupied, Vite selects another available port and prints the URL in the terminal.
 
-Vector Similarity Matching: Supabase performs a Cosine Distance similarity match against stored document chunks.
+Other commands:
 
-Context Injection: Relevant chunks are retrieved and injected directly into the Gemini prompt context.
+```sh
+npm run build       # Production build
+npm run build:dev   # Development-mode build
+npm run preview     # Preview the production build
+npm run lint        # ESLint check
+npm run format      # Format supported files with Prettier
+```
 
-Grounded Generation: Gemini generates a accurate response accompanied by clickable source attribution tags.
+## Project Structure
 
-Getting Started
+```text
+src/
+  components/       Reusable UI, chat, workspace, and ingestion components
+  config/           Available model definitions
+  hooks/             Chat state and authentication-aware persistence flow
+  lib/               Gemini, OpenRouter, Supabase, PDF, RAG, and error utilities
+  routes/            TanStack Router route definitions
+  services/         Supabase chat storage helpers
+  router.tsx        Router configuration
+  start.ts          TanStack Start middleware configuration
+```
 
-Clone Repository: Download or clone the project repository to your local machine.
+The root route in `src/routes/index.tsx` switches from `IntroSequence` to `NebulaWorkspace`. `useChatStore` owns active messages, threads, model selection, authentication state, RAG retrieval, provider requests, and chat persistence.
 
-Install Dependencies: Run the project package installer via Node Package Manager.
+## Chat Flow
 
-Database Configuration: Enable the vector extension and create the required document chunks table and similarity function inside your Supabase project.
+1. The user selects a model and submits a message from `ChatInput`.
+2. `useChatStore` optionally calls `searchKnowledgeBase` when RAG is enabled.
+3. Gemini or OpenRouter receives the prompt and conversation history.
+4. Response text is appended to the active message as provider output arrives.
+5. The completed thread is saved to Supabase when an active thread ID exists.
 
-Environment Setup: Add your Gemini API key, Supabase URL, and Supabase Anon Key to your environment configuration.
+## RAG Flow
 
-Run Local Server: Start the development server and open localhost in your browser.
+`DocumentIngestModal` extracts document text, `chunkText` splits it into approximately 500-character chunks with 50-character overlap, and Gemini generates 768-dimensional embeddings. The chunks are inserted into `document_chunks`. During a RAG-enabled chat, the query is embedded and sent to the `match_document_chunks` Supabase RPC, which returns the three highest-scoring matches above the configured similarity threshold.
+
+## Deployment Notes
+
+- Configure all required environment variables in the deployment platform.
+- Apply the Supabase SQL migration to the target project before enabling document ingestion.
+- Use a server-side proxy or server-only secrets for production applications that require API keys to remain private. The current provider integrations run in the browser because they use `VITE_*` variables.
